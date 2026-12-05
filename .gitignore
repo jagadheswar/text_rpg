@@ -10,6 +10,7 @@ node_modules/
 out/
 .vercel/
 .eslintcache
+next-env.d.ts
 *.tsbuildinfo
 .env*.local
 npm-debug.log*
