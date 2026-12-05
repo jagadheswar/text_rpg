@@ -42,14 +42,37 @@ export function loadProgress(): Progress {
   }
 }
 
+let cachedProgress: Progress | null = null;
+const progressListeners = new Set<() => void>();
+
+export function getProgressSnapshot(): Progress {
+  if (cachedProgress === null) {
+    cachedProgress = loadProgress();
+  }
+  return cachedProgress;
+}
+
+export function getServerProgressSnapshot(): Progress {
+  return EMPTY_PROGRESS;
+}
+
+export function subscribeToProgress(listener: () => void): () => void {
+  progressListeners.add(listener);
+  return () => {
+    progressListeners.delete(listener);
+  };
+}
+
 export function saveProgress(progress: Progress): void {
-  if (typeof window === "undefined") {
-    return;
+  cachedProgress = progress;
+
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    } catch {
+      // Progress persistence is optional; ignore quota/privacy failures.
+    }
   }
 
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    // Progress persistence is optional; ignore quota/privacy failures.
-  }
+  progressListeners.forEach((listener) => listener());
 }

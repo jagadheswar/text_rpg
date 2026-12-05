@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 
 import { BattleScreen } from "@/components/BattleScreen";
 import { ClassSelect } from "@/components/ClassSelect";
@@ -9,10 +9,10 @@ import { TitleScreen } from "@/components/TitleScreen";
 import { TutorialModal } from "@/components/TutorialModal";
 import { errorMessage, getClasses, startBattle, takeAction } from "@/lib/api";
 import {
-  EMPTY_PROGRESS,
-  loadProgress,
+  getProgressSnapshot,
+  getServerProgressSnapshot,
   saveProgress,
-  type Progress,
+  subscribeToProgress,
 } from "@/lib/progress";
 import type { BattleResponse, BattleResult, ClassInfo } from "@/lib/types";
 import { useSound } from "@/lib/use-sound";
@@ -34,8 +34,11 @@ export default function Page() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [result, setResult] = useState<BattleResult | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
-  const [progress, setProgress] = useState<Progress>(EMPTY_PROGRESS);
-  const [progressLoaded, setProgressLoaded] = useState(false);
+  const progress = useSyncExternalStore(
+    subscribeToProgress,
+    getProgressSnapshot,
+    getServerProgressSnapshot,
+  );
   const startRequestId = useRef(0);
 
   const { soundEnabled, toggleSound, play } = useSound();
@@ -43,17 +46,6 @@ export default function Page() {
     classes.find((characterClass) => characterClass.id === selectedClassId) ??
     null;
   const starting = startingClassId !== null;
-
-  useEffect(() => {
-    setProgress(loadProgress());
-    setProgressLoaded(true);
-  }, []);
-
-  useEffect(() => {
-    if (progressLoaded) {
-      saveProgress(progress);
-    }
-  }, [progress, progressLoaded]);
 
   async function loadClasses() {
     if (classesLoading) {
@@ -118,12 +110,13 @@ export default function Page() {
     // Default Arena encounter rewards; defeated runs earn nothing.
     const rewards = victory ? { xp: 30, gold: 20 } : { xp: 0, gold: 0 };
 
-    setProgress((previous) => ({
-      xp: previous.xp + rewards.xp,
-      gold: previous.gold + rewards.gold,
-      wins: previous.wins + (victory ? 1 : 0),
-      battles: previous.battles + 1,
-    }));
+    const current = getProgressSnapshot();
+    saveProgress({
+      xp: current.xp + rewards.xp,
+      gold: current.gold + rewards.gold,
+      wins: current.wins + (victory ? 1 : 0),
+      battles: current.battles + 1,
+    });
     setBattle(data);
     setResult({
       victory,

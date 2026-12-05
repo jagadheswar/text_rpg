@@ -67,8 +67,9 @@ Open <http://localhost:3000>.
 NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
-If the variable is unset, development falls back to `http://localhost:8000`
-and production falls back to the same origin. When the frontend and API are
+If the variable is unset, the frontend calls the same origin (`/api/...`). The
+backend URL is never hardcoded in the app; `http://localhost:8000` lives only in
+`.env.local.example` for local development. When the frontend and API are
 deployed as separate Vercel projects, you **must** set `NEXT_PUBLIC_API_URL` to
 the API project URL.
 
@@ -109,6 +110,7 @@ python -m pytest -q
 
 # Frontend
 cd frontend
+npm run lint
 npm run typecheck
 npm run build
 ```

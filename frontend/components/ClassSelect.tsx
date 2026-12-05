@@ -68,7 +68,8 @@ export function ClassSelect({
   const [flippingId, setFlippingId] = useState<string | null>(null);
   const flipTimer = useRef<number | null>(null);
   const prefersReducedMotion = useReducedMotion();
-  const busy = startingClassId !== null || flippingId !== null;
+  const busy =
+    startingClassId !== null || (flippingId !== null && startError === null);
 
   useEffect(() => {
     return () => {
@@ -78,18 +79,25 @@ export function ClassSelect({
     };
   }, []);
 
-  useEffect(() => {
-    if (startError && startingClassId === null) {
-      setFlippingId(null);
-    }
-  }, [startError, startingClassId]);
-
   function handleSelect(classId: string) {
     if (busy) {
       return;
     }
 
+    if (flipTimer.current !== null) {
+      window.clearTimeout(flipTimer.current);
+      flipTimer.current = null;
+    }
+
     setFlippingId(classId);
+
+    // After a failed start the card has already flipped back, so retry
+    // immediately and let the parent clear the error to replay the flip.
+    if (startError) {
+      onSelect(classId);
+      return;
+    }
+
     const delay = prefersReducedMotion ? 30 : 680;
     flipTimer.current = window.setTimeout(() => {
       onSelect(classId);
@@ -169,7 +177,8 @@ export function ClassSelect({
           >
             {classes.map((characterClass, index) => {
               const rarity = getClassRarity(characterClass.id);
-              const flipped = flippingId === characterClass.id;
+              const flipped =
+                startError === null && flippingId === characterClass.id;
 
               return (
                 <motion.div

@@ -10,8 +10,14 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from fastapi import FastAPI, HTTPException  # noqa: E402
+import json  # noqa: E402
+import math  # noqa: E402
+
+from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.encoders import jsonable_encoder  # noqa: E402
+from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import Response  # noqa: E402
 
 from api.schemas import (  # noqa: E402
     BattleActionRequest,
@@ -43,6 +49,38 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _json_safe(value: object) -> object:
+    """Replace non-finite floats so validation errors stay JSON-serializable."""
+    if isinstance(value, float) and not math.isfinite(value):
+        if math.isnan(value):
+            return "NaN"
+        return "Infinity" if value > 0 else "-Infinity"
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> Response:
+    """Serialize validation errors without non-finite numbers.
+
+    NaN and Infinity are valid JSON tokens for Python's parser but Pydantic
+    rejects them. The default handler echoes the offending value, and
+    Starlette cannot serialize it, which would turn a 422 into a 500.
+    """
+    content = {"detail": _json_safe(jsonable_encoder(exc.errors()))}
+    return Response(
+        content=json.dumps(content),
+        media_type="application/json",
+        status_code=422,
+    )
 
 
 @app.get("/", include_in_schema=False)

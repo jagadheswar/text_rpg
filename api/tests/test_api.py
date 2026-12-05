@@ -1,5 +1,7 @@
 """API contract tests using FastAPI's TestClient."""
 
+import json
+
 from fastapi.testclient import TestClient
 
 from api.index import app
@@ -165,3 +167,75 @@ def test_cors_preflight_is_allowed():
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "*"
+
+
+def test_non_finite_numbers_are_rejected_with_422():
+    payload = _start("warrior", "Conan")
+    state = _player_turn_state(payload)
+
+    nan_state = json.loads(json.dumps(state))
+    nan_state["player"]["crit_chance"] = float("nan")
+    nan_response = client.post(
+        "/api/battle/action",
+        content=json.dumps({"state": nan_state, "action": "attack"}),
+        headers={"Content-Type": "application/json"},
+    )
+    assert nan_response.status_code == 422, nan_response.text
+    assert "NaN" in nan_response.text
+
+    inf_state = json.loads(json.dumps(state))
+    inf_state["player"]["attack"] = float("inf")
+    inf_response = client.post(
+        "/api/battle/action",
+        content=json.dumps({"state": inf_state, "action": "attack"}),
+        headers={"Content-Type": "application/json"},
+    )
+    assert inf_response.status_code == 422, inf_response.text
+    assert "Infinity" in inf_response.text
+
+
+def test_action_rejects_crafted_or_finished_state():
+    payload = _start("rogue", "Shadow")
+    state = _player_turn_state(payload)
+
+    duplicate_order = json.loads(json.dumps(state))
+    duplicate_order["turn_order"] = ["player", "player"]
+    assert (
+        client.post(
+            "/api/battle/action",
+            json={"state": duplicate_order, "action": "backstab"},
+        ).status_code
+        == 422
+    )
+
+    unknown_ability = json.loads(json.dumps(state))
+    unknown_ability["player"]["abilities"] = ["Meteor Swarm"]
+    assert (
+        client.post(
+            "/api/battle/action",
+            json={"state": unknown_ability, "action": "attack"},
+        ).status_code
+        == 400
+    )
+
+    defeated = json.loads(json.dumps(state))
+    defeated["player"]["hp"] = 0
+    assert (
+        client.post(
+            "/api/battle/action",
+            json={"state": defeated, "action": "attack"},
+        ).status_code
+        == 409
+    )
+
+    finished = json.loads(json.dumps(state))
+    finished["finished"] = True
+    finished["winner"] = "enemy"
+    assert (
+        client.post(
+            "/api/battle/action",
+            json={"state": finished, "action": "attack"},
+        ).status_code
+        == 409
+    )
+

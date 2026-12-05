@@ -1,8 +1,6 @@
 import type { BattleResponse, BattleState, ClassInfo } from "@/lib/types";
 
-const CONFIGURED_API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ??
-  (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
+const CONFIGURED_API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 const API_BASE = CONFIGURED_API_BASE.replace(/\/+$/, "");
 
 export class ApiError extends Error {

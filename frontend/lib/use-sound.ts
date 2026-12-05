@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 export type SoundKind =
   | "click"
@@ -67,20 +67,38 @@ const SOUND_CONFIG: Record<
 
 const SOUND_KEY = "text-rpg-sound";
 
-export function useSound() {
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const contextRef = useRef<AudioContext | null>(null);
+let soundSnapshot: boolean | null = null;
+const soundListeners = new Set<() => void>();
 
-  useEffect(() => {
+function getSoundSnapshot(): boolean {
+  if (soundSnapshot === null) {
     try {
-      const saved = window.localStorage.getItem(SOUND_KEY);
-      if (saved !== null) {
-        setSoundEnabled(saved === "true");
-      }
+      soundSnapshot = window.localStorage.getItem(SOUND_KEY) !== "false";
     } catch {
-      // Ignore storage failures.
+      soundSnapshot = true;
     }
-  }, []);
+  }
+  return soundSnapshot;
+}
+
+function getServerSoundSnapshot(): boolean {
+  return true;
+}
+
+function subscribeToSound(listener: () => void): () => void {
+  soundListeners.add(listener);
+  return () => {
+    soundListeners.delete(listener);
+  };
+}
+
+export function useSound() {
+  const soundEnabled = useSyncExternalStore(
+    subscribeToSound,
+    getSoundSnapshot,
+    getServerSoundSnapshot,
+  );
+  const contextRef = useRef<AudioContext | null>(null);
 
   const play = useCallback(
     (kind: SoundKind) => {
@@ -145,15 +163,14 @@ export function useSound() {
   );
 
   const toggleSound = useCallback(() => {
-    setSoundEnabled((previous) => {
-      const next = !previous;
-      try {
-        window.localStorage.setItem(SOUND_KEY, String(next));
-      } catch {
-        // Ignore storage failures.
-      }
-      return next;
-    });
+    const next = !getSoundSnapshot();
+    soundSnapshot = next;
+    try {
+      window.localStorage.setItem(SOUND_KEY, String(next));
+    } catch {
+      // Ignore storage failures.
+    }
+    soundListeners.forEach((listener) => listener());
   }, []);
 
   useEffect(() => {
